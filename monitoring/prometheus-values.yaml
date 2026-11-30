@@ -1,0 +1,56 @@
+# =============================================================================
+# prometheus-values.yaml
+# Helm "values" for the prometheus-community/prometheus chart.
+#
+# Install with:
+#   helm install prometheus prometheus-community/prometheus -f monitoring/prometheus-values.yaml
+#
+# A values file overrides a chart's defaults. We override almost nothing: the
+# chart already ships a scrape job ("kubernetes-pods") that finds any pod
+# carrying the prometheus.io/scrape annotations -- which the Paystream API pod
+# has -- so Prometheus discovers the API on its own. The ONLY thing we add here
+# is our two alerting rules. Keep them in sync with alert-rules.yaml.
+# =============================================================================
+
+serverFiles:                 # files the chart writes into the Prometheus server
+  alerting_rules.yml:        # THIS exact key is where the chart looks for alerts
+    groups:                  # Prometheus bundles related rules into named groups
+      - name: paystream      # the name of our group (shown in the Prometheus UI)
+        rules:               # the list of alert rules in this group
+
+          # ---- Alert 1: transfers are too slow ----------------------------
+          - alert: HighTransferLatency     # the alert's name (shown when it fires)
+            # 'expr' is the PromQL condition. Whenever it returns a value the
+            # alert is "active". Here: the p95 of POST /transfers over the last
+            # 5 minutes, in seconds, compared against 0.5s.
+            expr: >
+              histogram_quantile(0.95,
+                sum(rate(http_request_duration_seconds_bucket{route="/transfers", method="POST"}[5m]))
+                by (le)) > 0.5
+            for: 2m                         # must stay true for 2 min before FIRING
+            labels:                         # tags attached to the alert
+              severity: warning             #   how serious it is (you can route on this)
+              service: paystream-api        #   which service it is about
+            annotations:                    # human-readable text for the alert
+              summary: "Transfer p95 latency is high (> 0.5s)"   # one-line headline
+              description: >                # longer explanation
+                The 95th-percentile POST /transfers latency has been above
+                0.5s for 2 minutes.
+
+          # ---- Alert 2: too many requests are failing ---------------------
+          - alert: HighErrorRate           # the alert's name
+            # Share of requests returning a 5xx status over 5 minutes, i.e.
+            # (5xx per second) / (all requests per second), compared to 0.05 = 5%.
+            expr: >
+              sum(rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+              /
+              sum(rate(http_request_duration_seconds_count[5m])) > 0.05
+            for: 2m                         # must persist 2 min before firing
+            labels:
+              severity: critical            # a step up from "warning"
+              service: paystream-api
+            annotations:
+              summary: "API error rate is high (> 5% of requests are 5xx)"
+              description: >
+                More than 5% of requests have returned a server error for 2
+                minutes.

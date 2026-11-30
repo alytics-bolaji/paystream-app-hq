@@ -1,0 +1,222 @@
+// =============================================================================
+// grafana-dashboard.annotated.jsonc   --   READING COPY, DO NOT IMPORT THIS ONE
+//
+// Grafana imports plain JSON, and JSON cannot contain comments, so this
+// annotated copy is for reading only. To actually load the dashboard, import
+// monitoring/grafana-dashboard.json (the comment-free file next to this one).
+//
+// A Grafana dashboard is one big JSON object: some top-level settings, then a
+// "panels" array. Each panel is one chart with a position (gridPos), a look
+// (fieldConfig/options), and the PromQL query ("expr") it draws.
+// =============================================================================
+{
+  "__inputs": [                  // things Grafana asks you to supply on import
+    {
+      "name": "DS_PROMETHEUS",   // a placeholder, referenced below as ${DS_PROMETHEUS}
+      "label": "Prometheus",     // the label shown in the import dialog
+      "description": "",
+      "type": "datasource",      // this input is a data source...
+      "pluginId": "prometheus",  // ...of type Prometheus
+      "pluginName": "Prometheus"
+    }
+  ],
+  "__requires": [                // what the dashboard needs to work (informational)
+    {
+      "type": "datasource",
+      "id": "prometheus",        // it requires the Prometheus data source plugin
+      "name": "Prometheus",
+      "version": "1.0.0"
+    }
+  ],
+  "title": "Paystream - Transfers & Latency",  // dashboard title (top of the screen)
+  "uid": "paystream-transfers",  // stable unique id (keeps its URL across imports)
+  "tags": [                      // labels for finding it in the dashboard list
+    "paystream"
+  ],
+  "timezone": "",                // "" = follow the browser's timezone
+  "schemaVersion": 39,           // the Grafana dashboard format version
+  "version": 1,                  // this dashboard's own revision number
+  "refresh": "10s",              // auto-refresh the data every 10 seconds
+  "time": {                      // the default time window shown
+    "from": "now-15m",           //   start: 15 minutes ago
+    "to": "now"                  //   end: now
+  },
+  "templating": {                // dashboard variables (dropdowns); we use none
+    "list": []
+  },
+  "panels": [                    // THE PANELS -- each object below is one chart
+
+    // ----- Panel 1: the headline stat -------------------------------------
+    {
+      "type": "stat",            // a single big-number panel
+      "title": "Transfer latency p95 (POST /transfers)",  // panel title
+      "datasource": {            // where this panel reads its data
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"  // the data source you mapped on import
+      },
+      "gridPos": {               // position & size on the 24-column grid
+        "x": 0,                  //   column (0 = left edge)
+        "y": 0,                  //   row (0 = top)
+        "w": 24,                 //   width in columns (24 = full width)
+        "h": 5                   //   height in grid rows
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",           // show the value formatted as seconds
+          "thresholds": {        // colour the number by how big it is
+            "mode": "absolute",  // thresholds are absolute values, not percentages
+            "steps": [
+              {
+                "color": "green",  // green from the base up...
+                "value": null      //   null = the base (0 and above)
+              },
+              {
+                "color": "orange", // orange once the value reaches...
+                "value": 0.3       //   0.3s
+              },
+              {
+                "color": "red",    // red once it reaches...
+                "value": 0.5       //   0.5s (the alert threshold)
+              }
+            ]
+          }
+        },
+        "overrides": []          // no per-series overrides
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"        // show the most recent non-empty value
+          ]
+        },
+        "colorMode": "value"     // colour the number itself (not its background)
+      },
+      "targets": [               // the queries this panel runs (one here)
+        {
+          "refId": "A",          // a label for this query (A, B, C...)
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          // p95 of POST /transfers over 5 min -- the headline latency number:
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{route=\"/transfers\", method=\"POST\"}[5m])) by (le))"
+        }
+      ]
+    },
+
+    // ----- Panel 2: the same number, as a line over time ------------------
+    {
+      "type": "timeseries",      // a line chart over time
+      "title": "Transfer latency p95 over time",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 0, "y": 5, "w": 12, "h": 8 },   // left half, below panel 1
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",           // y-axis in seconds
+          "custom": {
+            "drawStyle": "line",   // draw as a line...
+            "fillOpacity": 10      // ...with a faint fill underneath
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },  // legend below
+        "tooltip": { "mode": "multi" }    // hover shows all series at that instant
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          // the same p95 transfer query as panel 1, drawn over time:
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket{route=\"/transfers\", method=\"POST\"}[5m])) by (le))",
+          "legendFormat": "p95"  // label the line "p95"
+        }
+      ]
+    },
+
+    // ----- Panel 3: request rate per route --------------------------------
+    {
+      "type": "timeseries",
+      "title": "Request rate by route (req/s)",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 12, "y": 5, "w": 12, "h": 8 },  // right half, same row
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",       // y-axis in requests per second
+          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          // requests/sec, one line per route:
+          "expr": "sum(rate(http_request_duration_seconds_count[5m])) by (route)",
+          "legendFormat": "{{route}}"  // label each line with its route value
+        }
+      ]
+    },
+
+    // ----- Panel 4: server-error rate -------------------------------------
+    {
+      "type": "timeseries",
+      "title": "Error rate: 5xx (req/s)",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },  // left half, next row down
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          // requests/sec that returned a 5xx status (status_code matches "5.."):
+          "expr": "sum(rate(http_request_duration_seconds_count{status_code=~\"5..\"}[5m]))",
+          "legendFormat": "5xx"
+        }
+      ]
+    },
+
+    // ----- Panel 5: p95 across ALL routes ---------------------------------
+    {
+      "type": "timeseries",
+      "title": "Latency p95, all routes",
+      "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 }, // right half, same row
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": { "displayMode": "list", "placement": "bottom" },
+        "tooltip": { "mode": "multi" }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": { "type": "prometheus", "uid": "${DS_PROMETHEUS}" },
+          // p95 with NO route filter -- the whole app's latency:
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    }
+  ]
+}

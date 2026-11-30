@@ -1,0 +1,50 @@
+# alert-rules.yaml -- Prometheus alerting rules for Paystream.
+#
+# An alert is a PromQL query plus a "for" duration. When the query keeps
+# returning results for the whole "for" window, the alert fires and
+# Prometheus shows it (and, if Alertmanager is wired up, pages someone).
+#
+# These two rules both read the metric the backend now exposes:
+#   http_request_duration_seconds  (a histogram, labelled method/route/status_code)
+# so they work no matter how Prometheus labels the scrape target.
+
+groups:
+  - name: paystream            # a named bundle of related rules
+    rules:
+
+      # ---- the headline alert: money is moving too slowly ----
+      - alert: HighTransferLatency
+        # p95 of POST /transfers over the last 5 minutes, in seconds.
+        # histogram_quantile reads the _bucket series the histogram emits.
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket{route="/transfers", method="POST"}[5m]))
+            by (le)) > 0.5
+        for: 2m                 # must stay bad for 2 minutes before it fires
+        labels:
+          severity: warning     # a tag you can route/filter on
+          service: paystream-api
+        annotations:
+          summary: "Transfer p95 latency is high (> 0.5s)"
+          description: >
+            The 95th-percentile POST /transfers latency has been above 0.5s
+            for 2 minutes. Customers are feeling slow transfers before any
+            error shows up. Check the API pods, the database and Redis.
+
+      # ---- a second alert: requests are failing ----
+      - alert: HighErrorRate
+        # share of requests, across all routes, returning a 5xx over 5 minutes.
+        expr: >
+          sum(rate(http_request_duration_seconds_count{status_code=~"5.."}[5m]))
+          /
+          sum(rate(http_request_duration_seconds_count[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+          service: paystream-api
+        annotations:
+          summary: "API error rate is high (> 5% of requests are 5xx)"
+          description: >
+            More than 5% of requests have returned a server error for 2
+            minutes. Something downstream of the API is broken -- look at the
+            API logs, the database connection and Redis.
