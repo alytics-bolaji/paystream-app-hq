@@ -5,7 +5,7 @@
 image:
   api:
     repository: paystream-backend   # the API image name (built locally, loaded into minikube)
-    tag: v2                         # the image tag to deploy
+    tag: v3                         # the image tag to deploy
     pullPolicy: IfNotPresent        # use the loaded image; don't pull from a registry
   web:
     repository: paystream-frontend  # the frontend image name

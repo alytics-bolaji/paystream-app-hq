@@ -12,6 +12,24 @@ const { Pool } = require("pg");
 const redis = require("redis");
 const { quote } = require("./lib/money");
 
+// ----------------------------------------------------------------- metrics
+// Prometheus instrumentation (the Monitoring week). We record a histogram of
+// HTTP request durations, labelled by method, route and status, plus Node's
+// default process metrics. Prometheus scrapes GET /internal/metrics for these.
+// NB: this is SEPARATE from the JSON GET /metrics the frontend uses -- that
+// one stays unchanged, so the UI keeps working.
+const promClient = require("prom-client");
+const register = new promClient.Registry();
+register.setDefaultLabels({ app: "paystream-api" });
+promClient.collectDefaultMetrics({ register });
+const httpDuration = new promClient.Histogram({
+  name: "http_request_duration_seconds",
+  help: "Duration of HTTP requests in seconds",
+  labelNames: ["method", "route", "status_code"],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+  registers: [register],
+});
+
 // ----------------------------------------------------------------- config
 const PORT = parseInt(process.env.PORT || "3000", 10);
 const CACHE_TTL = parseInt(process.env.CACHE_TTL || "60", 10); // seconds
@@ -19,6 +37,11 @@ const DATABASE_URL = process.env.DATABASE_URL ||
   "postgres://paystream:paystream@localhost:5432/paystream";
 const REDIS_URL = process.env.REDIS_URL || "redis://localhost:6379";
 const CORS_ORIGIN = process.env.CORS_ORIGIN || "*";
+// optional artificial latency, ONLY for demonstrating monitoring + alerts
+// (Week 16). Off unless SLOW_MS is set, e.g.:
+//   kubectl set env deploy/paystream-api SLOW_MS=800
+// It skips the health, readiness and metrics paths so probes and scrapes stay fast.
+const SLOW_MS = parseInt(process.env.SLOW_MS || "0", 10);
 
 // ----------------------------------------------------------------- clients
 const pool = new Pool({ connectionString: DATABASE_URL });
@@ -57,6 +80,26 @@ app.use((req, res, next) => {
   if (req.method === "OPTIONS") return res.sendStatus(204);
   next();
 });
+
+// time every request and record it in the histogram (for Prometheus). The
+// 'route' label uses the matched PATTERN (e.g. /wallet/:id), never the raw
+// path, so wallet ids do not explode the number of metric series.
+app.use((req, res, next) => {
+  const stop = httpDuration.startTimer();
+  res.on("finish", () => {
+    const route = (req.route && req.route.path) ? req.route.path : req.path;
+    stop({ method: req.method, route, status_code: res.statusCode });
+  });
+  next();
+});
+
+// optional slowdown for the alert demo (see SLOW_MS above)
+if (SLOW_MS > 0) {
+  app.use((req, _res, next) => {
+    if (req.path === "/health" || req.path === "/ready" || req.path === "/internal/metrics") return next();
+    setTimeout(next, SLOW_MS);
+  });
+}
 
 // --- health & readiness (used by the deploy script and by monitoring) ---
 app.get("/health", (_req, res) => {
@@ -220,6 +263,12 @@ app.get("/metrics", async (_req, res) => {
       fees_minor: Number(m.fees_minor),
     });
   } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// --- Prometheus metrics (scraped by Prometheus, NOT used by the UI) ---
+app.get("/internal/metrics", async (_req, res) => {
+  res.set("Content-Type", register.contentType);
+  res.end(await register.metrics());
 });
 
 // start only when run directly (so tests can require this file if needed)

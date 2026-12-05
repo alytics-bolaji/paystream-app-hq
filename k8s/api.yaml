@@ -17,6 +17,10 @@ spec:                                     # the desired state of the Deployment
       app: paystream-api                  # ...pods labelled app=paystream-api
   template:                               # the blueprint for the pods this Deployment creates
     metadata:                             # metadata applied to each pod
+      annotations:                        # tells Prometheus to scrape these pods (Week 16)
+        prometheus.io/scrape: "true"      # yes, scrape me
+        prometheus.io/port: "3000"        # on this port
+        prometheus.io/path: "/internal/metrics"  # at this path (the prom-client endpoint)
       labels:                             # labels stamped on each pod
         app: paystream-api                # must match the selector above so the Deployment claims these pods
     spec:                                 # the pod's specification

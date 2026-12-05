@@ -1,0 +1,7 @@
+# Never commit state (it can contain secrets) or local plugins / real tfvars.
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+crash.log
+terraform.tfvars
