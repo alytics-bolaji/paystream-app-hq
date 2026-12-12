@@ -1,0 +1,12 @@
+# aws-creds.example.yaml -- TEMPLATE. Copy to aws-creds.yaml, fill in a set of
+# AWS keys that are allowed to read the Paystream secret, and apply it. The real
+# aws-creds.yaml is gitignored. On real EKS you would use IRSA (a role on the
+# pod) instead of static keys; on minikube, static keys are the simple path.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: aws-creds
+type: Opaque
+stringData:
+  access-key-id: YOUR_AWS_ACCESS_KEY_ID
+  secret-access-key: YOUR_AWS_SECRET_ACCESS_KEY

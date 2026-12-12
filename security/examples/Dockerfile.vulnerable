@@ -1,0 +1,12 @@
+# Dockerfile.vulnerable -- DO NOT SHIP THIS. It is used in the lab ONLY, to
+# prove the Trivy gate catches a bad image. An old Node 18 base on Debian
+# bullseye carries known HIGH/CRITICAL CVEs in its system libraries that a fresh
+# node:20-alpine does not. Build it and scan it to watch the gate go red.
+FROM node:18.12.0-bullseye
+WORKDIR /app
+COPY package*.json ./
+RUN npm ci --omit=dev || true
+COPY server.js ./
+COPY lib ./lib
+EXPOSE 3000
+CMD ["node", "server.js"]

@@ -1,0 +1,7 @@
+# Never commit real secret values, AWS keys, or terraform state.
+secrets/terraform.tfvars
+secrets/*.tfstate
+secrets/*.tfstate.*
+secrets/.terraform/
+secrets/.terraform.lock.hcl
+external-secrets/aws-creds.yaml

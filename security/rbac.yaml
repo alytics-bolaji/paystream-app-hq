@@ -1,0 +1,67 @@
+# rbac.yaml -- least privilege for Paystream. It answers the Central Bank's
+# question, "who can read wallet data?", with "almost nobody". Apply with:
+#   kubectl apply -f security/rbac.yaml
+---
+# A dedicated identity for the API pod, instead of the shared 'default' account.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: paystream-api
+  labels:
+    app: paystream-api
+---
+# The role for ordinary engineers. They can look at pods, logs and config to
+# debug, but Secrets are DELIBERATELY not listed, so a developer cannot read the
+# database password.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: paystream-developer
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "services", "configmaps"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["get", "list", "watch"]
+  # NOTE: "secrets" is intentionally absent. No secret access for developers.
+---
+# A tightly-scoped role that can read ONLY the paystream-secrets Secret, by name.
+# This is for the few components that genuinely need the database password.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: paystream-secret-reader
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["paystream-secrets"]   # ONLY this one secret, nothing else
+    verbs: ["get"]
+---
+# Bind the developer role to your engineers' group. Map the group name to real
+# users with your cluster's auth (OIDC, etc.); on minikube it is illustrative.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: developers-can-debug
+subjects:
+  - kind: Group
+    name: paystream-developers
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: paystream-developer
+  apiGroup: rbac.authorization.k8s.io
+---
+# Bind the secret-reader role to the API's ServiceAccount, and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: api-can-read-its-secret
+subjects:
+  - kind: ServiceAccount
+    name: paystream-api
+roleRef:
+  kind: Role
+  name: paystream-secret-reader
+  apiGroup: rbac.authorization.k8s.io

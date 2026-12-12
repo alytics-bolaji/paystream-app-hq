@@ -1,0 +1,17 @@
+# .gitleaks.toml -- extends gitleaks' built-in rules.
+# The defaults already catch AWS keys, tokens, private keys and the like. Here
+# we allowlist the intentionally-fake demo values in this teaching repo, so the
+# scan does not cry wolf over them. Never allowlist a REAL secret -- rotate it.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Known-fake demo values that are safe to commit"
+regexes = [
+  '''postgres://paystream:paystream@''',   # the demo DB connection string
+]
+paths = [
+  '''\.env\.example$''',
+  '''.*\.tfvars\.example$''',
+  '''.*/examples/.*''',
+]

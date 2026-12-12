@@ -1,0 +1,7 @@
+# .trivyignore -- CVEs Trivy should NOT fail the build on.
+# Add a CVE id below ONLY after a human has judged it does not apply (for
+# example, the vulnerable code path is never reached), with a dated reason and
+# initials. An empty file means "accept nothing silently", the safest default.
+#
+# Example (keep it commented until you genuinely need it):
+# CVE-2024-00000   # 2026-06-01 not exploitable: affected API is never called. -MA

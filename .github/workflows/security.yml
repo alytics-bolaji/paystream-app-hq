@@ -1,0 +1,70 @@
+name: security
+# DevSecOps gate (Week 18). Runs on every pull request to main, and on demand.
+# It FAILS the build if a committed secret is found, or if the backend image or
+# the repo's dependencies carry HIGH/CRITICAL vulnerabilities. The whole point:
+# a bad change is caught HERE, in the pipeline, not later in Kenya production.
+
+on:
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  # ---- 1. secret scanning: no credentials committed to git ----
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0                       # scan the full history, not just the tip
+      - name: Scan for committed secrets (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ---- 2. image scanning: no known-vulnerable base image or OS packages ----
+  image-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the backend image
+        run: docker build -t paystream-backend:scan ./backend
+      - name: Scan the image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: paystream-backend:scan
+          severity: HIGH,CRITICAL              # only the serious findings
+          ignore-unfixed: true                 # only fail on vulns that HAVE a fix
+          exit-code: '1'                       # non-zero => the job (and the PR) fails
+          format: table
+
+  # ---- 3. dependency + manifest scanning of the whole repo ----
+  fs-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan dependencies and config (Trivy fs)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+          format: table
+
+  # ---- 4. static analysis (optional) -- enable once you have SonarCloud set up ----
+  sonarqube:
+    runs-on: ubuntu-latest
+    if: ${{ false }}   # change to true after creating a SonarCloud project + SONAR_TOKEN secret
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: SonarQube scan
+        uses: sonarsource/sonarqube-scan-action@v4
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
