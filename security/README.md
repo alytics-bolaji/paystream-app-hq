@@ -28,8 +28,10 @@ static-analysis job is included but disabled until you add a SonarCloud token.)
    Secret the app already reads — so nothing in the app changes, but the
    password is no longer in `k8s/secret.yaml` or git.
 
-The `external-secrets.io/v1beta1` API shown here is the broadly-available one;
-recent operator versions also serve `v1`. See the Week 18 lab for the install.
+These manifests use the `external-secrets.io/v1` API, which current operators
+serve. If `kubectl apply` reports 'no matches for kind', first make sure the
+operator is installed (Week 18 lab, Lab 3). If it is installed and only serves
+`v1beta1` (an older operator), change the `apiVersion` in the two files.
 
 ## RBAC: who can read wallet data
 
