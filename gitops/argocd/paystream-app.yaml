@@ -1,0 +1,26 @@
+# Argo CD Application: make the `paystream` namespace match the Helm chart in git.
+# This is the whole GitOps loop in one object -- Argo CD renders helm/paystream and
+# keeps the cluster matching it, with no helm upgrade by hand.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: paystream
+  namespace: argocd                 # the Application object lives in Argo CD's namespace
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/<your-user>/paystream-app.git  # EDIT ME: your PUBLIC repo
+    path: helm/paystream            # the chart folder inside the repo
+    targetRevision: main            # the branch Argo CD tracks
+    helm:
+      valueFiles:
+        - values.yaml               # chart defaults; swap for values-dev.yaml etc. if you like
+  destination:
+    server: https://kubernetes.default.svc   # this same cluster
+    namespace: paystream            # where the app is deployed
+  syncPolicy:
+    automated:
+      selfHeal: true                # revert hand-made drift back to git
+      prune: true                   # delete resources removed from git
+    syncOptions:
+      - CreateNamespace=true        # make the paystream namespace if it is missing

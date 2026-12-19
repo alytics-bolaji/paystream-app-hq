@@ -1,0 +1,53 @@
+# A tiny, colourful demo workload used to SEE a blue-green release (Lab 3).
+# argoproj/rollouts-demo serves a page whose colour matches its image tag.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-bluegreen
+spec:
+  replicas: 3
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: demo-bluegreen
+  template:
+    metadata:
+      labels:
+        app: demo-bluegreen
+    spec:
+      containers:
+        - name: demo
+          image: argoproj/rollouts-demo:blue
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+  strategy:
+    blueGreen:
+      activeService: demo-bluegreen-active     # the Service real users hit
+      previewService: demo-bluegreen-preview   # the Service you test the new version on
+      autoPromotionEnabled: false              # wait for a manual `promote`
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-bluegreen-active
+spec:
+  selector:
+    app: demo-bluegreen        # Argo Rollouts adds the version hash to this selector for you
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-bluegreen-preview
+spec:
+  selector:
+    app: demo-bluegreen
+  ports:
+    - port: 80
+      targetPort: 8080

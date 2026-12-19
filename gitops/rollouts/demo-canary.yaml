@@ -1,0 +1,50 @@
+# A demo workload used to practise a CANARY release (Lab 4).
+# On minikube (no service mesh) Argo Rollouts approximates the traffic weight with
+# pod counts: with 5 replicas, setWeight 20 = 1 canary pod.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-canary
+spec:
+  replicas: 5
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: demo-canary
+  template:
+    metadata:
+      labels:
+        app: demo-canary
+    spec:
+      containers:
+        - name: demo
+          image: argoproj/rollouts-demo:blue
+          ports:
+            - containerPort: 8080
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+  strategy:
+    canary:
+      steps:
+        - setWeight: 20
+        - pause: {duration: 30s}
+        - setWeight: 40
+        - pause: {duration: 30s}
+        - setWeight: 60
+        - pause: {duration: 30s}
+        - setWeight: 80
+        - pause: {duration: 30s}
+        # last step to 100% happens automatically after the final pause
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-canary
+spec:
+  selector:
+    app: demo-canary
+  ports:
+    - port: 80
+      targetPort: 8080

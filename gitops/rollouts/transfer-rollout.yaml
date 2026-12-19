@@ -1,0 +1,74 @@
+# CAPSTONE: the REAL transfer service (paystream-backend) as a canary Rollout.
+# Same pod spec as helm/paystream/templates/api.yaml -- same ConfigMap, same Secret,
+# same probes -- but released as a canary instead of an all-at-once Deployment.
+# Apply this alongside the Helm-managed app; it is a parallel demo of the transfer
+# service. In the real estate this Rollout would live inside the chart Argo CD syncs.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: paystream-transfer
+  namespace: paystream
+  labels:
+    app: paystream-transfer
+spec:
+  replicas: 5
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: paystream-transfer
+  template:
+    metadata:
+      annotations:
+        prometheus.io/scrape: "true"          # same metrics wiring as Week 16
+        prometheus.io/port: "3000"
+        prometheus.io/path: "/internal/metrics"
+      labels:
+        app: paystream-transfer
+    spec:
+      containers:
+        - name: api
+          image: paystream-backend:v3         # set-image to v4 in the capstone
+          imagePullPolicy: IfNotPresent
+          envFrom:
+            - configMapRef:
+                name: paystream-config         # created by the Helm chart
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: paystream-secrets      # created by the Helm chart
+                  key: DATABASE_URL
+          ports:
+            - containerPort: 3000
+          readinessProbe:                      # this gate is what makes a bad canary safe:
+            httpGet:                           # an unready canary pod receives no traffic
+              path: /ready
+              port: 3000
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+  strategy:
+    canary:
+      steps:
+        - setWeight: 20
+        - pause: {duration: 1m}
+        - setWeight: 50
+        - pause: {}          # hold here until you `promote`
+        - setWeight: 100
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paystream-transfer
+  namespace: paystream
+spec:
+  selector:
+    app: paystream-transfer
+  ports:
+    - port: 3000
+      targetPort: 3000
