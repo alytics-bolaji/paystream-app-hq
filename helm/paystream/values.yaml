@@ -13,7 +13,7 @@ image:
     pullPolicy: IfNotPresent        # use the loaded image
 
 replicas:
-  api: 2                            # how many API pods to run
+  api: 3                            # how many API pods to run
   web: 2                            # how many frontend pods to run
 
 db:
